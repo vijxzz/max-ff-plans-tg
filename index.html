@@ -482,13 +482,25 @@ select option {background:#111320;color:#fff}
 .utr-input-wrap {
   display:flex;align-items:center;
   background:#07080f;border:1px solid rgba(157,78,221,.4);
-  border-radius:12px;padding-right:8px;margin-bottom:10px;
+  border-radius:12px;padding-right:8px;margin-bottom:7px;
 }
 .utr-input-wrap:focus-within {border-color:var(--cyan)}
 .utr-input-field {
   flex:1;min-width:0;background:transparent;border:none;
-  padding:12px 13px;color:#fff;font-size:15px;font-weight:800;
-  letter-spacing:1.2px;outline:none;
+  padding:12px 13px;color:#fff;font-size:14.5px;font-weight:800;
+  letter-spacing:1.1px;outline:none;text-transform:uppercase;
+}
+.fampay-italic-note {
+  font-size:10.5px;
+  font-style:italic;
+  color:var(--muted);
+  margin:0 0 11px;
+  line-height:1.4;
+}
+.fampay-italic-note b {
+  color:var(--cyan);
+  font-style:normal;
+  font-weight:800;
 }
 .paste-utr-btn {
   background:rgba(157,78,221,.22);border:1px solid rgba(157,78,221,.45);
@@ -804,11 +816,14 @@ select option {background:#111320;color:#fff}
       </div>
 
       <div class="utr-verify-section">
-        <label>ENTER 12-DIGIT UPI UTR / REF NO. AFTER PAYMENT</label>
+        <label>ENTER 12-DIGIT UPI UTR / FAMPAY TXN ID</label>
         <div class="utr-input-wrap">
-          <input type="tel" maxlength="12" id="upiUtrField" class="utr-input-field" placeholder="e.g. 432910482910" oninput="sanitizeUtrInput()">
+          <input type="text" maxlength="20" id="upiUtrField" class="utr-input-field" placeholder="e.g. 432910482910 or FMPIB..." oninput="sanitizeUtrInput()">
           <button type="button" class="paste-utr-btn" id="pasteUtrBtn" onclick="pasteUtrFromClipboard()">PASTE</button>
         </div>
+        <p class="fampay-italic-note">
+          FamPay user? If paying via FamPay wallet without a 12-digit UTR, enter your FamPay Transaction ID (e.g. <b>FMPIB...</b>).
+        </p>
         <div class="upi-action-grid">
           <button class="reject-btn" onclick="rejectUpiPayment('Payment rejected')">✕ Reject</button>
           <button class="verify-pay-btn" id="verifyPayBtn" onclick="verifyAndSuccessUpi()">✓ Confirm Paid</button>
@@ -821,10 +836,10 @@ select option {background:#111320;color:#fff}
       <h3 style="font-size:19px;font-weight:900;color:#fff;margin-bottom:4px;">Checking Payment...</h3>
       <div class="checking-countdown-pill" id="checkingTimerText">02:00</div>
       <p id="checkingSubText" style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:8px;">
-        Verifying your UPI payment UTR...<br>Do not close this screen.
+        Verifying your UPI UTR / FamPay Transaction ID...<br>Do not close this screen.
       </p>
       <p style="font-size:11px;color:var(--cyan);opacity:0.9;line-height:1.45;background:rgba(0,245,212,.08);border:1px solid rgba(0,245,212,.22);border-radius:10px;padding:8px 10px;margin-bottom:14px;">
-        Note: Confirmation speed depends on payment alert delivery. As soon as your UTR is verified within 2 minutes, payment succeeds immediately without waiting the full 02:00.
+        Note: Confirmation speed depends on payment alert delivery. As soon as your UTR or FamPay ID is verified within 2 minutes, payment succeeds immediately without waiting the full 02:00.
       </p>
       <button class="reject-btn" style="width:100%;" onclick="cancelCheckingAndReject()">✕ Cancel Verification</button>
     </div>
@@ -1606,7 +1621,7 @@ function proceedToDM(verifiedUtr="",customPaymentLabel="",autoOpenDm=true){
 
  const server=document.getElementById("serverSelect").value;
  const basePayment=getPaymentLabel(customPaymentLabel);
- const paymentLabel=verifiedUtr?`UPI (IND 🇮🇳 • UTR: ${verifiedUtr})`:basePayment;
+ const paymentLabel=verifiedUtr?`UPI (IND 🇮🇳 • ID: ${verifiedUtr})`:basePayment;
  const formattedPrice=formatPrice(activePackage.amount);
  const now=new Date();
  const timeStr=now.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
@@ -1790,9 +1805,18 @@ function copyMerchantUpi(){
  setTimeout(()=>btn.innerText="COPY UPI",2000);
 }
 
+/* STRICT: ONLY 12-DIGIT UPI UTR OR FAMPAY WALLET ID (FMPIB...) */
+function normalizeRefInput(raw){
+ return String(raw||"").toUpperCase().replace(/[^A-Z0-9]/g,"").trim();
+}
+
+function isValidUtrOrFam(ref){
+ return /^\d{12}$/.test(ref) || /^FMPIB\d{8,14}$/.test(ref) || /^\d{10}$/.test(ref);
+}
+
 function sanitizeUtrInput(){
  const el=document.getElementById("upiUtrField");
- el.value=el.value.replace(/\D/g,"").slice(0,12);
+ el.value=normalizeRefInput(el.value).slice(0,20);
 }
 
 async function pasteUtrFromClipboard(){
@@ -1801,16 +1825,16 @@ async function pasteUtrFromClipboard(){
  try{
   if(navigator.clipboard&&navigator.clipboard.readText){
    const text=await navigator.clipboard.readText();
-   const match=(text||"").match(/\d{12}/);
-   const digits=(match?match[0]:(text||"").replace(/\D/g,"")).slice(0,12);
-   if(digits){
-    input.value=digits;
+   const match=(text||"").match(/\b(FMPIB\d{8,14}|\d{12}|\d{10})\b/i);
+   const refVal=match?normalizeRefInput(match[1]):normalizeRefInput(text).slice(0,20);
+   if(refVal){
+    input.value=refVal;
     btn.innerText="PASTED!";
     if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred("success");
     setTimeout(()=>btn.innerText="PASTE",1800);
     return;
    }
-   showToast("⚠️ No 12-digit UTR found in clipboard");
+   showToast("⚠️ No 12-digit UTR or FamPay ID found in clipboard");
    return;
   }
  }catch(err){}
@@ -1837,11 +1861,11 @@ async function verifyAndSuccessUpi(){
 
  const isTopup=pendingUpiSession.mode==="topup";
  const expectedAmt=pendingUpiSession.amount;
- const utr=document.getElementById("upiUtrField").value.trim();
+ const utr=normalizeRefInput(document.getElementById("upiUtrField").value);
 
- if(!/^\d{12}$/.test(utr)){
+ if(!isValidUtrOrFam(utr)){
   if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred("error");
-  showToast("⚠️ Enter valid 12-digit UPI UTR number!");
+  showToast("⚠️ Enter 12-digit UPI UTR or FamPay ID (FMPIB...)!");
   return;
  }
 
@@ -1868,7 +1892,7 @@ async function verifyAndSuccessUpi(){
   if(rem<=0&&!isFinished){
    isFinished=true;
    stopCheckingTimers();
-   rejectUpiPayment("UTR not found yet. You can try again with the same amount.");
+   rejectUpiPayment("UTR / FamPay ID not found yet. You can try again with the same amount.");
   }
  }
 
@@ -1896,6 +1920,7 @@ async function verifyAndSuccessUpi(){
     if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred("success");
 
     document.getElementById("upiCheckingView").style.display="none";
+    const confirmedRef=(data&&data.utr)?data.utr:utr;
 
     if(isTopup){
      const newBal=(typeof data.balance==="number")?data.balance:(walletBalance+expectedAmt);
@@ -1911,7 +1936,7 @@ async function verifyAndSuccessUpi(){
       showToast(`✅ ₹${credited} Added to Wallet!`);
      },1500);
     }else{
-     const created=proceedToDM(utr,`UPI (IND 🇮🇳 • UTR: ${utr})`,false);
+     const created=proceedToDM(confirmedRef,`UPI (IND 🇮🇳 • ID: ${confirmedRef})`,false);
      document.getElementById("upiSuccessSummary").innerText=`₹${expectedAmt} Verified • Order #${created.id}`;
      document.getElementById("manualDmOpenBtn").style.display="flex";
      document.getElementById("upiSuccessView").style.display="block";
@@ -1925,7 +1950,7 @@ async function verifyAndSuccessUpi(){
    if(data?.instantFail===true||lowerReason.includes("already used")||lowerReason.includes("already been used")){
     isFinished=true;
     stopCheckingTimers();
-    rejectUpiPayment("UTR already used! Payment failed.");
+    rejectUpiPayment("UTR / FamPay ID already used! Payment failed.");
     return;
    }
 
